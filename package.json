@@ -1,0 +1,24 @@
+{
+  "name": "docus",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "dev:api": "pnpm --filter @docus/api dev",
+    "build:api": "pnpm --filter @docus/api build",
+    "start:api": "pnpm --filter @docus/api start"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.23.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.23.0",
+  "type": "module"
+}
