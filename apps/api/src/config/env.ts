@@ -5,7 +5,7 @@ import { z } from "zod";
 
 dotenv.config({
   path: fileURLToPath(
-    new URL("../.env", import.meta.url)
+    new URL("../../.env", import.meta.url)
   ),
 });
 
