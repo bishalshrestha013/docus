@@ -2,6 +2,7 @@
 import Fastify from "fastify";
 import { env } from "./config/env.js";
 import { healthRoutes } from "./routes/health.routes.js";
+import redisPlugin from "./plugins/redis.plugin.js";
 
 export function buildApp() {
   const app = Fastify({
@@ -21,6 +22,7 @@ export function buildApp() {
     },
   });
 
+  app.register(redisPlugin);
   app.register(healthRoutes);
 
   return app;
