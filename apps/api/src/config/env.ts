@@ -17,6 +17,14 @@ const envSchema = z.object({
     .min(1)
     .max(65535)
     .default(3000),
+    BULL_BOARD_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+
+    BULL_BOARD_USERNAME: z.string().optional(),
+
+    BULL_BOARD_PASSWORD: z.string().optional(),
   NODE_ENV: z
     .enum(["development", "production", "test"])
     .default("development"),
