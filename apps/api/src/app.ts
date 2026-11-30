@@ -1,8 +1,13 @@
 
 import Fastify from "fastify";
+
 import { env } from "./config/env.js";
-import { healthRoutes } from "./routes/health.routes.js";
+
 import redisPlugin from "./plugins/redis.plugin.js";
+import queuePlugin from "./plugins/queue.plugin.js";
+
+import { healthRoutes } from "./routes/health.routes.js";
+import { pdfRoutes } from "./routes/pdf.routes.js";
 
 export function buildApp() {
   const app = Fastify({
@@ -23,7 +28,13 @@ export function buildApp() {
   });
 
   app.register(redisPlugin);
+  app.register(queuePlugin);
+
   app.register(healthRoutes);
+
+  app.register(pdfRoutes, {
+    prefix: "/api",
+  });
 
   return app;
 }
