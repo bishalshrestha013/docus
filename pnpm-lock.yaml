@@ -193,6 +193,9 @@ importers:
       '@bull-board/fastify':
         specifier: ^9.14.0
         version: 9.14.0(bullmq@6.7.10(ioredis@6.1.0))(typescript@7.0.2)
+      '@docus/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@fastify/basic-auth':
         specifier: ^6.3.1
         version: 6.3.1

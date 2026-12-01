@@ -2,13 +2,13 @@
 import { Queue } from "bullmq";
 import type { Redis } from "ioredis";
 
-import type {
-  PdfJobData,
-  PdfJobResult,
-  PdfJobName,
-} from "../types/pdf.types.js";
-
-export const PDF_QUEUE_NAME = "pdf-generation";
+import {
+  PDF_QUEUE_NAME,
+  QUEUE_PREFIX,
+  type PdfJobData,
+  type PdfJobResult,
+  type PdfJobName,
+} from "@docus/shared";
 
 export type PdfQueue = Queue<
   PdfJobData,
@@ -22,7 +22,7 @@ export function createPdfQueue(connection: Redis): PdfQueue {
     {
       connection,
 
-      prefix: "docus",
+      prefix: QUEUE_PREFIX,
 
       defaultJobOptions: {
         attempts: 3,

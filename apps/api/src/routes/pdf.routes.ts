@@ -1,6 +1,7 @@
 
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { PDF_JOB_NAME } from "@docus/shared";
 
 const createPdfSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -30,7 +31,7 @@ export const pdfRoutes: FastifyPluginAsync = async (app) => {
 
     try {
       const job = await app.pdfQueue.add(
-        "generate-pdf",
+        PDF_JOB_NAME,
         parsed.data
       );
 
