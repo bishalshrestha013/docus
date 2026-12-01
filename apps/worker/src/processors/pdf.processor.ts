@@ -11,7 +11,7 @@ import {
 } from "@docus/shared";
 
 import { generatePdf } from "../services/pdf.service.js";
-import { savePdfLocally } from "../storage/local.storage.js";
+import { uploadPdfToR2 } from "../storage/r2.storage.js";
 
 const pdfJobSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -46,19 +46,23 @@ export async function processPdf(
   const pdfBuffer = await generatePdf(parsed.data);
 
   // [TODO: remove this in the production, this is for simulation, sleep for 15sec so that it takes 15sec time to generate pdf]
-  await sleep(15000);
+  // await sleep(15000);
 
   await job.updateProgress(70);
 
   await job.log(`PDF generated: ${pdfBuffer.length} bytes`);
 
-  const result = await savePdfLocally(job.id, pdfBuffer);
+  await job.updateProgress(80);
+
+  await job.log("Uploading PDF to Cloudflare R2");
+
+  const result = await uploadPdfToR2(job.id, pdfBuffer);
 
   await job.updateProgress(100);
 
-  await job.log("PDF saved successfully");
+  await job.log(`PDF uploaded successfully: ${result.key}`);
 
-  console.log(`[Job ${job.id}] PDF saved: ${result.fileName}`);
+  console.log(`[Job ${job.id}] Completed`, result);
 
   return result;
 }
