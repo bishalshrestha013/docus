@@ -3,3 +3,4 @@ node_modules
 dist
 # Generated documents
 output/
+.DS_Store

@@ -1,4 +1,5 @@
 import { type Job, UnrecoverableError } from "bullmq";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { z } from "zod";
 
@@ -43,6 +44,9 @@ export async function processPdf(
   await job.updateProgress(10);
 
   const pdfBuffer = await generatePdf(parsed.data);
+
+  // [TODO: remove this in the production, this is for simulation, sleep for 15sec so that it takes 15sec time to generate pdf]
+  await sleep(15000);
 
   await job.updateProgress(70);
 
