@@ -6,8 +6,18 @@
   "private": true,
   "scripts": {
     "dev:api": "pnpm --filter @docus/api dev",
+    "dev:worker": "pnpm --filter @docus/worker dev",
+    "dev:shared": "pnpm --filter @docus/shared dev",
+
+    "build:shared": "pnpm --filter @docus/shared build",
     "build:api": "pnpm --filter @docus/api build",
-    "start:api": "pnpm --filter @docus/api start"
+    "build:worker": "pnpm --filter @docus/worker build",
+    "build": "pnpm -r build",
+
+    "start:api": "pnpm --filter @docus/api start",
+    "start:worker": "pnpm --filter @docus/worker start",
+
+    "typecheck": "pnpm -r typecheck"
   },
   "keywords": [],
   "author": "",
