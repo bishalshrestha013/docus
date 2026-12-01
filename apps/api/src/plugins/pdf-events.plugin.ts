@@ -76,217 +76,231 @@ export const pdfEventsPlugin: FastifyPluginAsync = async (app) => {
     app.log.error({ err: error }, "QueueEvents processing loop stopped");
   });
 
-  app.get("/pdfs/:jobId/events", async (request, reply) => {
-    const parsed = paramsSchema.safeParse(request.params);
+  app.get(
+    "/pdfs/:jobId/events",
+    {
+      config: {
+        rateLimit: {
+          max: env.RATE_LIMIT_PDF_EVENTS,
+          timeWindow: env.RATE_LIMIT_WINDOW_MS,
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = paramsSchema.safeParse(request.params);
 
-    if (!parsed.success) {
-      return reply.code(400).send({
-        message: "Invalid job ID",
-      });
-    }
-
-    const { jobId } = parsed.data;
-
-    if (closing || openStreams.size >= MAX_CONNECTIONS) {
-      return reply.code(503).send({
-        message: "Event stream unavailable",
-      });
-    }
-
-    try {
-      const status = await getPdfStatus(app.pdfQueue, jobId);
-
-      if (!status) {
-        return reply.code(404).send({
-          message: "Job not found",
+      if (!parsed.success) {
+        return reply.code(400).send({
+          message: "Invalid job ID",
         });
       }
-    } catch (error) {
-      request.log.error({ err: error }, "Unable to initialize event stream");
 
-      return reply.code(503).send({
-        message: "Unable to retrieve job",
-      });
-    }
+      const { jobId } = parsed.data;
 
-    if (reply.raw.destroyed) {
-      reply.hijack();
-      return;
-    }
-
-    if (closing || openStreams.size >= MAX_CONNECTIONS) {
-      return reply.code(503).send({
-        message: "Event stream unavailable",
-      });
-    }
-
-    reply.hijack();
-
-    const raw = reply.raw;
-
-    let closed = false;
-    let refreshing = false;
-    let dirty = false;
-
-    let lastJson: string | undefined;
-
-    let heartbeat: ReturnType<typeof setInterval> | undefined;
-
-    function closeStream(force = false) {
-      if (closed) {
-        return;
-      }
-
-      closed = true;
-
-      if (heartbeat) {
-        clearInterval(heartbeat);
-      }
-
-      const listeners = subscribers.get(jobId);
-
-      listeners?.delete(scheduleRefresh);
-
-      if (listeners?.size === 0) {
-        subscribers.delete(jobId);
-      }
-
-      openStreams.delete(closeStream);
-
-      if (!raw.destroyed) {
-        if (force) {
-          raw.destroy();
-        } else if (!raw.writableEnded) {
-          raw.end();
-        }
-      }
-    }
-
-    function write(message: string): boolean {
-      if (closed || raw.destroyed || raw.writableEnded) {
-        closeStream();
-        return false;
+      if (closing || openStreams.size >= MAX_CONNECTIONS) {
+        return reply.code(503).send({
+          message: "Event stream unavailable",
+        });
       }
 
       try {
-        const writable = raw.write(message);
+        const status = await getPdfStatus(app.pdfQueue, jobId);
 
-        if (!writable) {
-          closeStream(true);
+        if (!status) {
+          return reply.code(404).send({
+            message: "Job not found",
+          });
+        }
+      } catch (error) {
+        request.log.error({ err: error }, "Unable to initialize event stream");
+
+        return reply.code(503).send({
+          message: "Unable to retrieve job",
+        });
+      }
+
+      if (reply.raw.destroyed) {
+        reply.hijack();
+        return;
+      }
+
+      if (closing || openStreams.size >= MAX_CONNECTIONS) {
+        return reply.code(503).send({
+          message: "Event stream unavailable",
+        });
+      }
+
+      reply.hijack();
+
+      const raw = reply.raw;
+
+      let closed = false;
+      let refreshing = false;
+      let dirty = false;
+
+      let lastJson: string | undefined;
+
+      let heartbeat: ReturnType<typeof setInterval> | undefined;
+
+      function closeStream(force = false) {
+        if (closed) {
+          return;
+        }
+
+        closed = true;
+
+        if (heartbeat) {
+          clearInterval(heartbeat);
+        }
+
+        const listeners = subscribers.get(jobId);
+
+        listeners?.delete(scheduleRefresh);
+
+        if (listeners?.size === 0) {
+          subscribers.delete(jobId);
+        }
+
+        openStreams.delete(closeStream);
+
+        if (!raw.destroyed) {
+          if (force) {
+            raw.destroy();
+          } else if (!raw.writableEnded) {
+            raw.end();
+          }
+        }
+      }
+
+      function write(message: string): boolean {
+        if (closed || raw.destroyed || raw.writableEnded) {
+          closeStream();
           return false;
         }
 
-        return true;
-      } catch {
-        closeStream(true);
-        return false;
-      }
-    }
+        try {
+          const writable = raw.write(message);
 
-    async function refresh() {
-      if (refreshing || closed) {
-        return;
-      }
-
-      refreshing = true;
-
-      try {
-        while (dirty && !closed) {
-          dirty = false;
-
-          try {
-            const status = await getPdfStatus(app.pdfQueue, jobId);
-
-            if (closed) {
-              return;
-            }
-
-            if (!status) {
-              write(
-                `event: missing\n` + `data: ${JSON.stringify({ jobId })}\n\n`,
-              );
-
-              closeStream();
-              return;
-            }
-
-            const json = JSON.stringify(status);
-
-            if (json !== lastJson) {
-              lastJson = json;
-
-              write(`event: status\n` + `data: ${json}\n\n`);
-            }
-
-            if (status.status === "completed" || status.status === "failed") {
-              closeStream();
-              return;
-            }
-          } catch (error) {
-            if (closed) {
-              return;
-            }
-
-            request.log.warn({ err: error, jobId }, "Status refresh failed");
-
-            lastJson = undefined;
-
-            write(
-              `event: unavailable\n` +
-                `data: {"message":"Status temporarily unavailable"}\n\n`,
-            );
+          if (!writable) {
+            closeStream(true);
+            return false;
           }
+
+          return true;
+        } catch {
+          closeStream(true);
+          return false;
         }
-      } finally {
-        refreshing = false;
-      }
-    }
-
-    function scheduleRefresh() {
-      if (closed) {
-        return;
       }
 
-      dirty = true;
+      async function refresh() {
+        if (refreshing || closed) {
+          return;
+        }
 
-      void refresh().catch((error) => {
-        request.log.error({ err: error, jobId }, "Event stream refresh failed");
+        refreshing = true;
 
-        closeStream(true);
+        try {
+          while (dirty && !closed) {
+            dirty = false;
+
+            try {
+              const status = await getPdfStatus(app.pdfQueue, jobId);
+
+              if (closed) {
+                return;
+              }
+
+              if (!status) {
+                write(
+                  `event: missing\n` + `data: ${JSON.stringify({ jobId })}\n\n`,
+                );
+
+                closeStream();
+                return;
+              }
+
+              const json = JSON.stringify(status);
+
+              if (json !== lastJson) {
+                lastJson = json;
+
+                write(`event: status\n` + `data: ${json}\n\n`);
+              }
+
+              if (status.status === "completed" || status.status === "failed") {
+                closeStream();
+                return;
+              }
+            } catch (error) {
+              if (closed) {
+                return;
+              }
+
+              request.log.warn({ err: error, jobId }, "Status refresh failed");
+
+              lastJson = undefined;
+
+              write(
+                `event: unavailable\n` +
+                  `data: {"message":"Status temporarily unavailable"}\n\n`,
+              );
+            }
+          }
+        } finally {
+          refreshing = false;
+        }
+      }
+
+      function scheduleRefresh() {
+        if (closed) {
+          return;
+        }
+
+        dirty = true;
+
+        void refresh().catch((error) => {
+          request.log.error(
+            { err: error, jobId },
+            "Event stream refresh failed",
+          );
+
+          closeStream(true);
+        });
+      }
+
+      raw.once("close", () => closeStream());
+
+      raw.once("error", () => closeStream(true));
+
+      raw.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
       });
-    }
 
-    raw.once("close", () => closeStream());
+      raw.flushHeaders();
 
-    raw.once("error", () => closeStream(true));
+      if (!subscribers.has(jobId)) {
+        subscribers.set(jobId, new Set());
+      }
 
-    raw.writeHead(200, {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    });
+      subscribers.get(jobId)!.add(scheduleRefresh);
 
-    raw.flushHeaders();
+      openStreams.add(closeStream);
 
-    if (!subscribers.has(jobId)) {
-      subscribers.set(jobId, new Set());
-    }
+      heartbeat = setInterval(() => {
+        if (write(": heartbeat\n\n")) {
+          scheduleRefresh();
+        }
+      }, HEARTBEAT_INTERVAL);
 
-    subscribers.get(jobId)!.add(scheduleRefresh);
-
-    openStreams.add(closeStream);
-
-    heartbeat = setInterval(() => {
-      if (write(": heartbeat\n\n")) {
+      if (write("retry: 3000\n\n")) {
         scheduleRefresh();
       }
-    }, HEARTBEAT_INTERVAL);
-
-    if (write("retry: 3000\n\n")) {
-      scheduleRefresh();
-    }
-  });
+    },
+  );
 
   app.addHook("preClose", async () => {
     closing = true;

@@ -20,6 +20,17 @@ const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "production", "test"])
     .default("development"),
+
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60000),
+
+  RATE_LIMIT_PDF_CREATE: z.coerce.number().int().positive().default(5),
+
+  RATE_LIMIT_PDF_STATUS: z.coerce.number().int().positive().default(60),
+
+  RATE_LIMIT_PDF_EVENTS: z.coerce.number().int().positive().default(15),
+
+  RATE_LIMIT_PDF_DOWNLOAD: z.coerce.number().int().positive().default(20),
+
   REDIS_HOST: z.string().min(1).default("127.0.0.1"),
   REDIS_PORT: z.coerce.number().int().min(1).max(65535).default(6379),
   REDIS_PASSWORD: z.string().min(1),

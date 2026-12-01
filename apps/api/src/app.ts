@@ -3,6 +3,7 @@ import Fastify from "fastify";
 import { env } from "./config/env.js";
 
 import redisPlugin from "./plugins/redis.plugin.js";
+import rateLimitPlugin from "./plugins/rate-limit.plugin.js";
 import queuePlugin from "./plugins/queue.plugin.js";
 import { r2Client } from "./lib/r2.js";
 import { bullBoardPlugin } from "./plugins/bull-board.plugin.js";
@@ -30,6 +31,8 @@ export function buildApp() {
   });
 
   app.register(redisPlugin);
+  app.register(rateLimitPlugin);
+
   app.register(queuePlugin);
 
   app.register(healthRoutes);
