@@ -1,10 +1,6 @@
+import { type Job, UnrecoverableError } from "bullmq";
 
-import { setTimeout as sleep } from "node:timers/promises";
-
-import {
-  type Job,
-  UnrecoverableError,
-} from "bullmq";
+import { z } from "zod";
 
 import {
   PDF_JOB_NAME,
@@ -13,33 +9,52 @@ import {
   type PdfJobName,
 } from "@docus/shared";
 
+import { generatePdf } from "../services/pdf.service.js";
+import { savePdfLocally } from "../storage/local.storage.js";
+
+const pdfJobSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  content: z.string().trim().min(1).max(50000),
+});
+
 export async function processPdf(
-  job: Job<PdfJobData, PdfJobResult, PdfJobName>
+  job: Job<PdfJobData, PdfJobResult, PdfJobName>,
 ): Promise<PdfJobResult> {
   if (job.name !== PDF_JOB_NAME) {
-    throw new UnrecoverableError(
-      `Unsupported job name: ${job.name}`
-    );
+    throw new UnrecoverableError(`Unsupported job name: ${job.name}`);
   }
 
-  await job.log("Starting PDF generation");
+  if (!job.id) {
+    throw new UnrecoverableError("Missing job ID");
+  }
 
-  console.log(`[Job ${job.id}] Processing started`);
+  const parsed = pdfJobSchema.safeParse(job.data);
+
+  if (!parsed.success) {
+    throw new UnrecoverableError("Invalid PDF job payload");
+  }
 
   await job.updateProgress(0);
 
-  for (const progress of [20, 40, 60, 80, 100]) {
-    await sleep(1000);
+  await job.log("Starting PDF generation");
 
-    await job.updateProgress(progress);
+  console.log(`[Job ${job.id}] Generating PDF`);
 
-    console.log(`[Job ${job.id}] Progress: ${progress}%`);
-  }
+  await job.updateProgress(10);
 
-  await job.log("PDF generation simulation completed");
+  const pdfBuffer = await generatePdf(parsed.data);
 
-  return {
-    simulated: true,
-    message: "PDF generation simulated successfully",
-  };
+  await job.updateProgress(70);
+
+  await job.log(`PDF generated: ${pdfBuffer.length} bytes`);
+
+  const result = await savePdfLocally(job.id, pdfBuffer);
+
+  await job.updateProgress(100);
+
+  await job.log("PDF saved successfully");
+
+  console.log(`[Job ${job.id}] PDF saved: ${result.fileName}`);
+
+  return result;
 }

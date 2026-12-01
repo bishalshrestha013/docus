@@ -1,4 +1,3 @@
-
 import type { PDF_JOB_NAME } from "../constants/queue.constants.js";
 
 export interface PdfJobData {
@@ -18,8 +17,13 @@ export interface SimulatedPdfResult {
   message: string;
 }
 
-export type PdfJobResult =
-  | PdfFileResult
-  | SimulatedPdfResult;
+export interface LocalPdfResult {
+  storage: "local";
+  fileName: string;
+  contentType: "application/pdf";
+  size: number;
+}
+
+export type PdfJobResult = PdfFileResult | SimulatedPdfResult | LocalPdfResult;
 
 export type PdfJobName = typeof PDF_JOB_NAME;
