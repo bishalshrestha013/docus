@@ -1,11 +1,12 @@
-
 import Fastify from "fastify";
 
 import { env } from "./config/env.js";
 
 import redisPlugin from "./plugins/redis.plugin.js";
 import queuePlugin from "./plugins/queue.plugin.js";
+
 import { bullBoardPlugin } from "./plugins/bull-board.plugin.js";
+import { pdfEventsPlugin } from "./plugins/pdf-events.plugin.js";
 
 import { healthRoutes } from "./routes/health.routes.js";
 import { pdfRoutes } from "./routes/pdf.routes.js";
@@ -34,6 +35,10 @@ export function buildApp() {
   app.register(healthRoutes);
 
   app.register(pdfRoutes, {
+    prefix: "/api",
+  });
+
+  app.register(pdfEventsPlugin, {
     prefix: "/api",
   });
 

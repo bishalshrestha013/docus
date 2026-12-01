@@ -1,7 +1,7 @@
-
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { PDF_JOB_NAME } from "@docus/shared";
+import { getPdfStatus } from "../services/pdf-status.service.js";
 
 const createPdfSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -30,26 +30,19 @@ export const pdfRoutes: FastifyPluginAsync = async (app) => {
     }
 
     try {
-      const job = await app.pdfQueue.add(
-        PDF_JOB_NAME,
-        parsed.data
-      );
+      const job = await app.pdfQueue.add(PDF_JOB_NAME, parsed.data);
 
       const statusUrl = `/api/pdfs/${job.id}`;
+      const eventsUrl = `${statusUrl}/events`;
 
-      return reply
-        .code(202)
-        .header("Location", statusUrl)
-        .send({
-          message: "PDF generation job accepted",
-          jobId: job.id,
-          statusUrl,
-        });
+      return reply.code(202).header("Location", statusUrl).send({
+        message: "PDF generation job accepted",
+        jobId: job.id,
+        statusUrl,
+        eventsUrl,
+      });
     } catch (error) {
-      request.log.error(
-        { err: error },
-        "Failed to enqueue PDF job"
-      );
+      request.log.error({ err: error }, "Failed to enqueue PDF job");
 
       return reply.code(503).send({
         message: "Unable to confirm PDF job submission",
@@ -67,39 +60,17 @@ export const pdfRoutes: FastifyPluginAsync = async (app) => {
     }
 
     try {
-      const job = await app.pdfQueue.getJob(
-        parsed.data.jobId
-      );
+      const status = await getPdfStatus(app.pdfQueue, parsed.data.jobId);
 
-      if (!job) {
+      if (!status) {
         return reply.code(404).send({
           message: "Job not found",
         });
       }
 
-      const state = await job.getState();
-
-      return {
-        jobId: job.id,
-        name: job.name,
-        status: state,
-        progress: job.progress,
-        attemptsMade: job.attemptsMade,
-        result:
-          state === "completed" ? job.returnvalue : null,
-        createdAt: new Date(job.timestamp).toISOString(),
-        startedAt: job.processedOn
-          ? new Date(job.processedOn).toISOString()
-          : null,
-        finishedAt: job.finishedOn
-          ? new Date(job.finishedOn).toISOString()
-          : null,
-      };
+      return status;
     } catch (error) {
-      request.log.error(
-        { err: error },
-        "Failed to retrieve PDF job"
-      );
+      request.log.error({ err: error }, "Failed to retrieve PDF job");
 
       return reply.code(503).send({
         message: "Unable to retrieve job status",
